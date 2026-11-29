@@ -44,3 +44,5 @@ logs/
 
 !gradle/wrapper/gradle-wrapper.jar
 /scripts
+
+.codegraph/

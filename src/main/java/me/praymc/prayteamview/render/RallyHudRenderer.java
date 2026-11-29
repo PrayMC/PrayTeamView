@@ -44,10 +44,8 @@ public final class RallyHudRenderer {
         Component name = Component.literal(point.name());
         long distance = Math.round(position.distanceTo(new Vec3(point.x(), point.y(), point.z())));
         Component detail = Component.literal(distance + "m");
-        int width = Math.max(client.font.width(name), client.font.width(detail));
         int x = (int) screenX;
         int y = (int) screenY;
-        graphics.fill(x - width / 2 - 3, y - 3, x + width / 2 + 4, y + 21, 0x99000000);
         graphics.drawString(client.font, name, x - client.font.width(name) / 2, y, 0xFFFFFFFF, false);
         graphics.drawString(client.font, detail, x - client.font.width(detail) / 2, y + 10,
                 point.colorArgb(), false);
