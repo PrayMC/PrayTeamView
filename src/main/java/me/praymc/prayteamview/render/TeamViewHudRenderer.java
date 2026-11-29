@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import org.joml.Matrix4f;
 import org.joml.Vector3fc;
 
 import me.praymc.prayteamview.config.TeamViewConfig;
@@ -25,9 +26,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.DeltaTracker;
 //?}
 
-//? if <1.21.9 {
-/*import org.joml.Matrix4f;
-import org.joml.Vector3f;
+//? if >=1.21.9 {
+import org.joml.Quaternionf;
+//?} else {
+/*import org.joml.Vector3f;
 *///?}
 
 public final class TeamViewHudRenderer {
@@ -43,18 +45,42 @@ public final class TeamViewHudRenderer {
         this.config = config;
     }
 
-    // 1.21.9 이전에는 projectPointToScreen 이 없고 getFov 가 private 이라 투영 행렬을 렌더 단계에서 받아둔다.
-    // 뷰 회전에 camera.rotation() 을 쓰면 안 된다 — 1.20.1 은 180도 요가 빠져 있고 1.21.1 은 들어 있다.
-    // 대신 yaw/pitch 로 뷰 행렬을 직접 만든다. 투영 행렬에는 뷰 보빙까지 들어 있어 그대로 곱하면 된다.
-    //? if <1.21.9 {
-    /*private static final float DEG_TO_RAD = (float) (Math.PI / 180.0);
+    // 투영 행렬에는 뷰 보빙이 들어 있다. 1.21.9 이전은 WorldRenderEvents.END, 이후는 GameRendererMixin 이 받아둔다.
+    private static Matrix4f projectionMatrix;
 
-    private Matrix4f projectionMatrix;
-
-    public void captureProjectionMatrix(Matrix4f matrix) {
-        this.projectionMatrix = new Matrix4f(matrix);
+    public static void captureProjectionMatrix(Matrix4f matrix) {
+        projectionMatrix = new Matrix4f(matrix);
     }
-    *///?}
+
+    // 카메라 뒤(depth <= 0.05)이거나 투영할 수 없으면 null.
+    static Vec3 projectToNdc(Camera camera, Vec3 target) {
+        //? if >=1.21.9 {
+        Vec3 relative = target.subtract(camera.position());
+        Vector3fc forward = camera.forwardVector();
+        //?} else {
+        /*Vec3 relative = target.subtract(camera.getPosition());
+        Vector3fc forward = camera.getLookVector();
+        *///?}
+        double depth = relative.x * forward.x() + relative.y * forward.y() + relative.z * forward.z();
+        if (depth <= 0.05) return null;
+
+        //? if >=1.21.9 {
+        if (projectionMatrix == null) return Minecraft.getInstance().gameRenderer.projectPointToScreen(target);
+        Matrix4f viewProjection = new Matrix4f(projectionMatrix)
+                .rotate(camera.rotation().conjugate(new Quaternionf()));
+        return new Vec3(viewProjection.transformProject(relative.toVector3f()));
+        //?} else {
+        /*if (projectionMatrix == null) return null;
+        // 뷰 회전에 camera.rotation() 을 쓰면 안 된다 — 1.20.1 은 180도 요가 빠져 있고 1.21.1 은 들어 있다.
+        // 바닐라 renderLevel 과 같은 순서(Rx(pitch) 다음 Ry(yaw+180))로 직접 쌓는다.
+        float toRad = (float) (Math.PI / 180.0);
+        Matrix4f viewProjection = new Matrix4f(projectionMatrix)
+                .rotateX(camera.getXRot() * toRad)
+                .rotateY((camera.getYRot() + 180.0F) * toRad);
+        Vector3f ndc = viewProjection.transformProject(relative.toVector3f());
+        return new Vec3(ndc);
+        *///?}
+    }
 
     //? if >=1.21 {
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
@@ -150,7 +176,6 @@ public final class TeamViewHudRenderer {
             float bearing = (float) Math.toDegrees(Math.atan2(-dx, dz));
             float relative = Mth.wrapDegrees(bearing - cameraYaw);
             float x = centerX + relative / 180.0F * (span / 2.0F);
-            x = Mth.clamp(x, centerX - span / 2.0F, centerX + span / 2.0F);
             drawHead(graphics, client, resolved, x - 5.0F, y);
         }
     }
@@ -165,7 +190,8 @@ public final class TeamViewHudRenderer {
                 ? null
                 : client.getConnection().getPlayerInfo(resolved.marker().uniqueId());
         if (info == null) {
-            String initial = displayName(client, resolved).substring(0, 1).toUpperCase();
+            String name = displayName(client, resolved);
+            String initial = name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase();
             graphics.drawString(client.font, initial, 2, 1, color, true);
             popPose(graphics);
             return;
@@ -181,30 +207,8 @@ public final class TeamViewHudRenderer {
 
     private ScreenPoint project(Minecraft client, GuiGraphics graphics, double x, double y, double z) {
         Camera camera = client.gameRenderer.getMainCamera();
-        Vec3 target = new Vec3(x, y, z);
-
-        //? if >=1.21.9 {
-        Vec3 relative = target.subtract(camera.position());
-        Vector3fc forward = camera.forwardVector();
-        //?} else {
-        /*Vec3 relative = target.subtract(camera.getPosition());
-        Vector3fc forward = camera.getLookVector();
-        *///?}
-
-        double depth = relative.x * forward.x() + relative.y * forward.y() + relative.z * forward.z();
-        if (depth <= 0.05) return null;
-
-        //? if >=1.21.9 {
-        Vec3 projected = client.gameRenderer.projectPointToScreen(target);
-        //?} else {
-        /*if (projectionMatrix == null) return null;
-        // 바닐라 renderLevel 과 같은 순서(Rx(pitch) 다음 Ry(yaw+180))로 뷰 회전을 직접 쌓는다.
-        Matrix4f viewProjection = new Matrix4f(projectionMatrix)
-                .rotateX(camera.getXRot() * DEG_TO_RAD)
-                .rotateY((camera.getYRot() + 180.0F) * DEG_TO_RAD);
-        Vector3f ndc = viewProjection.transformProject(relative.toVector3f());
-        Vec3 projected = new Vec3(ndc);
-        *///?}
+        Vec3 projected = projectToNdc(camera, new Vec3(x, y, z));
+        if (projected == null) return null;
 
         double screenX = (projected.x + 1.0) * graphics.guiWidth() / 2.0;
         double screenY = (1.0 - projected.y) * graphics.guiHeight() / 2.0;

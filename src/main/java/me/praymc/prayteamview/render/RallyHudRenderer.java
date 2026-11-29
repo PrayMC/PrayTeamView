@@ -6,18 +6,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3fc;
 
 import java.util.function.Supplier;
 
 //? if >=1.21 {
 import net.minecraft.client.DeltaTracker;
 //?}
-
-//? if <1.21.9 {
-/*import org.joml.Matrix4f;
-import org.joml.Vector3f;
-*///?}
 
 public final class RallyHudRenderer {
 
@@ -26,14 +20,6 @@ public final class RallyHudRenderer {
     public RallyHudRenderer(Supplier<RallyPoint> pointSupplier) {
         this.pointSupplier = pointSupplier;
     }
-
-    //? if <1.21.9 {
-    /*private Matrix4f projectionMatrix;
-
-    public void captureProjectionMatrix(Matrix4f matrix) {
-        projectionMatrix = new Matrix4f(matrix);
-    }
-    *///?}
 
     //? if >=1.21 {
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
@@ -48,24 +34,8 @@ public final class RallyHudRenderer {
         Camera camera = client.gameRenderer.getMainCamera();
         Vec3 position = client.player.getPosition(partialTick);
         Vec3 target = new Vec3(point.x(), point.y() + 2.6, point.z());
-        //? if >=1.21.9 {
-        Vec3 relative = target.subtract(camera.position());
-        Vector3fc forward = camera.forwardVector();
-        //?} else {
-        /*Vec3 relative = target.subtract(camera.getPosition());
-        Vector3fc forward = camera.getLookVector();
-        *///?}
-        if (relative.x * forward.x() + relative.y * forward.y() + relative.z * forward.z() <= 0.05) return;
-        //? if >=1.21.9 {
-        Vec3 projected = client.gameRenderer.projectPointToScreen(target);
-        //?} else {
-        /*if (projectionMatrix == null) return;
-        Matrix4f matrix = new Matrix4f(projectionMatrix)
-                .rotateX(camera.getXRot() * (float) (Math.PI / 180))
-                .rotateY((camera.getYRot() + 180) * (float) (Math.PI / 180));
-        Vector3f ndc = matrix.transformProject(relative.toVector3f());
-        Vec3 projected = new Vec3(ndc);
-        *///?}
+        Vec3 projected = TeamViewHudRenderer.projectToNdc(camera, target);
+        if (projected == null) return;
         double screenX = (projected.x + 1) * graphics.guiWidth() / 2;
         double screenY = (1 - projected.y) * graphics.guiHeight() / 2;
         if (!Double.isFinite(screenX) || !Double.isFinite(screenY)

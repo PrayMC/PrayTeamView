@@ -104,7 +104,7 @@ public final class PrayTeamViewClient implements ClientModInitializer {
         HudElementRegistry.addLast(Ids.of("team_view"), renderer::render);
         //?} else {
         /*HudRenderCallback.EVENT.register(renderer::render);
-        WorldRenderEvents.END.register(context -> renderer.captureProjectionMatrix(context.projectionMatrix()));
+        WorldRenderEvents.END.register(context -> TeamViewHudRenderer.captureProjectionMatrix(context.projectionMatrix()));
         *///?}
         initializeRally();
     }
@@ -141,8 +141,6 @@ public final class PrayTeamViewClient implements ClientModInitializer {
         HudElementRegistry.addLast(Ids.of("rally"), hud::render);
         //?} else {
         /*HudRenderCallback.EVENT.register(hud::render);
-        WorldRenderEvents.END.register(
-                context -> hud.captureProjectionMatrix(context.projectionMatrix()));
         *///?}
     }
 

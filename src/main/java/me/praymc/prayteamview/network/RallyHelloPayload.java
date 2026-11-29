@@ -14,12 +14,12 @@ public record RallyHelloPayload(long epoch)
         implements CustomPacketPayload
 {
     public static RallyHelloPayload read(FriendlyByteBuf buffer) {
-        if (buffer.readUnsignedShort() != 2) throw new IllegalArgumentException("Unsupported Rally protocol");
+        if (buffer.readUnsignedShort() != RallyStatePayload.PROTOCOL_VERSION) throw new IllegalArgumentException("Unsupported Rally protocol");
         return new RallyHelloPayload(buffer.readLong());
     }
 
     public static void write(FriendlyByteBuf buffer, RallyHelloPayload payload) {
-        buffer.writeShort(2);
+        buffer.writeShort(RallyStatePayload.PROTOCOL_VERSION);
         buffer.writeLong(payload.epoch());
     }
 

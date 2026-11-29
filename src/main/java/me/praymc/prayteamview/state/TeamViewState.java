@@ -38,7 +38,7 @@ public final class TeamViewState {
 
             if (sameWorld && targetPosition != null && previousMarker != null
                     && previousMarker.targetPosition() != null
-                    && targetPosition.serverTick() > previousMarker.targetPosition().serverTick()
+                    && targetPosition.serverTick() >= previousMarker.targetPosition().serverTick()
                     && previousMarker.targetPosition().distanceSquared(targetPosition) < snapDistanceSquared) {
                 previousPosition = previousMarker.positionAt(receivedAt, interpolationMillis);
             }

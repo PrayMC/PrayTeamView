@@ -6,6 +6,7 @@
   "description": "Pray TeamView 시스템과 연동해 화면에 팀원의 위치를 표시합니다.",
   "authors": ["Yellim", "Irochi"],
   "environment": "client",
+  "mixins": ["prayteamview.mixins.json"],
   "entrypoints": {
     "client": [
       "me.praymc.prayteamview.PrayTeamViewClient"

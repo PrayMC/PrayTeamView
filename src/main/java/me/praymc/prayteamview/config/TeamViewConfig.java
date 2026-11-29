@@ -3,7 +3,10 @@ package me.praymc.prayteamview.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import me.praymc.prayteamview.compat.Ids;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -13,6 +16,7 @@ import java.nio.file.Path;
 
 public final class TeamViewConfig {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(Ids.MOD_ID);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path PATH = FabricLoader.getInstance().getConfigDir()
             .resolve("prayteamview.json");
@@ -45,7 +49,8 @@ public final class TeamViewConfig {
         if (!save) {
             try (Reader reader = Files.newBufferedReader(PATH)) {
                 loaded = GSON.fromJson(reader, TeamViewConfig.class);
-            } catch (IOException | JsonParseException ignored) {
+            } catch (IOException | JsonParseException e) {
+                LOGGER.warn("Failed to read {}, using defaults", PATH, e);
             }
         }
         if (loaded == null) loaded = new TeamViewConfig();
@@ -62,7 +67,8 @@ public final class TeamViewConfig {
             try (Writer writer = Files.newBufferedWriter(PATH)) {
                 GSON.toJson(config, writer);
             }
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            LOGGER.warn("Failed to save {}", PATH, e);
         }
     }
 }

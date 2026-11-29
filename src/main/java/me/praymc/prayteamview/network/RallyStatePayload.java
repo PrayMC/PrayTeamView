@@ -14,8 +14,10 @@ public record RallyStatePayload(long epoch, long sequence, RallyPoint point)
         //? if >=1.20.5
         implements CustomPacketPayload
 {
+    public static final int PROTOCOL_VERSION = 2;
+
     public static RallyStatePayload read(FriendlyByteBuf buffer) {
-        if (buffer.readUnsignedShort() != 2) throw new IllegalArgumentException("Unsupported Rally protocol");
+        if (buffer.readUnsignedShort() != PROTOCOL_VERSION) throw new IllegalArgumentException("Unsupported Rally protocol");
         long epoch = buffer.readLong();
         long sequence = buffer.readLong();
         RallyPoint point = buffer.readBoolean()
@@ -26,7 +28,7 @@ public record RallyStatePayload(long epoch, long sequence, RallyPoint point)
     }
 
     public static void write(FriendlyByteBuf buffer, RallyStatePayload payload) {
-        buffer.writeShort(2);
+        buffer.writeShort(PROTOCOL_VERSION);
         buffer.writeLong(payload.epoch());
         buffer.writeLong(payload.sequence());
         RallyPoint point = payload.point();

@@ -22,11 +22,9 @@ import com.mojang.blaze3d.vertex.MeshData;
 import me.praymc.prayteamview.compat.Ids;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.util.ARGB;
 import org.joml.Vector3f;
-import org.joml.Vector4f;
-import org.lwjgl.system.MemoryUtil;
 
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -86,56 +84,47 @@ public final class RallyWorldRenderer implements AutoCloseable {
                     .withoutBlend()
                     .build());
 
-    private ByteBufferBuilder allocator;
-    private MappableRingBuffer vertices;
+    private GpuBuffer mesh;
+    private int indexCount;
 
     private void draw(Matrix4f matrix, int color) {
-        if (allocator == null) allocator = new ByteBufferBuilder(16_384);
-        BufferBuilder builder = new BufferBuilder(allocator, VertexFormat.Mode.TRIANGLES,
-                DefaultVertexFormat.POSITION_COLOR);
-        RallyGeometry.emit((x, y, z) -> builder.addVertex(matrix, x, y, z).setColor(color));
-        try (MeshData mesh = builder.buildOrThrow()) {
-            int size = mesh.vertexBuffer().remaining();
-            if (vertices == null || vertices.size() < size) {
-                if (vertices != null) vertices.close();
-                vertices = new MappableRingBuffer(() -> "PrayTeamView Rally vertices",
-                        GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_MAP_WRITE, size);
+        // 링 원점 기준 흰색 정점을 한 번만 올리고, 위치와 색은 유니폼으로 넘긴다.
+        if (mesh == null) {
+            try (ByteBufferBuilder bytes = new ByteBufferBuilder(16_384)) {
+                BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES,
+                        DefaultVertexFormat.POSITION_COLOR);
+                RallyGeometry.emit((x, y, z) -> builder.addVertex(x, y, z).setColor(0xFFFFFFFF));
+                try (MeshData data = builder.buildOrThrow()) {
+                    indexCount = data.drawState().indexCount();
+                    mesh = RenderSystem.getDevice().createBuffer(() -> "PrayTeamView Rally vertices",
+                            GpuBuffer.USAGE_VERTEX, data.vertexBuffer());
+                }
             }
-            try (GpuBuffer.MappedView mapped = RenderSystem.getDevice().createCommandEncoder()
-                    .mapBuffer(vertices.currentBuffer().slice(0, size), false, true)) {
-                MemoryUtil.memCopy(mesh.vertexBuffer(), mapped.data());
-            }
+        }
 
-            var shapeIndices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.TRIANGLES);
-            GpuBuffer indexBuffer = shapeIndices.getBuffer(mesh.drawState().indexCount());
-            var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-                    RenderSystem.getModelViewMatrix(), new Vector4f(1, 1, 1, 1),
-                    new Vector3f(), new Matrix4f());
-            var target = Minecraft.getInstance().getMainRenderTarget();
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "PrayTeamView Rally", target.getColorTextureView(), OptionalInt.empty(),
-                    target.getDepthTextureView(), OptionalDouble.empty())) {
-                pass.setPipeline(PIPELINE);
-                RenderSystem.bindDefaultUniforms(pass);
-                pass.setUniform("DynamicTransforms", transforms);
-                pass.setVertexBuffer(0, vertices.currentBuffer());
-                pass.setIndexBuffer(indexBuffer, shapeIndices.type());
-                pass.drawIndexed(0, 0, mesh.drawState().indexCount(), 1);
-            }
-        } finally {
-            if (vertices != null) vertices.rotate();
+        var shapeIndices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.TRIANGLES);
+        GpuBuffer indexBuffer = shapeIndices.getBuffer(indexCount);
+        var transforms = RenderSystem.getDynamicUniforms().writeTransform(
+                new Matrix4f(RenderSystem.getModelViewMatrix()).mul(matrix),
+                ARGB.vector4fFromARGB32(color), new Vector3f(), new Matrix4f());
+        var target = Minecraft.getInstance().getMainRenderTarget();
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "PrayTeamView Rally", target.getColorTextureView(), OptionalInt.empty(),
+                target.getDepthTextureView(), OptionalDouble.empty())) {
+            pass.setPipeline(PIPELINE);
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setVertexBuffer(0, mesh);
+            pass.setIndexBuffer(indexBuffer, shapeIndices.type());
+            pass.drawIndexed(0, 0, indexCount, 1);
         }
     }
 
     @Override
     public void close() {
-        if (vertices != null) {
-            vertices.close();
-            vertices = null;
-        }
-        if (allocator != null) {
-            allocator.close();
-            allocator = null;
+        if (mesh != null) {
+            mesh.close();
+            mesh = null;
         }
     }
     //?} else {
